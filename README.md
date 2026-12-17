@@ -21,7 +21,8 @@ The ecosystem is released under the Apache 2.0 permissive license suitable for
 both non-commercial and commercial applications.
 
 > **AudioRig fork.** This checkout is the `binatheis/GNM` fork, synced with
-> upstream `google/GNM` `main` (`5713f60`) on 2026-12-17. It additionally
+> upstream `google/GNM` `main` (`052e5d8`, including the prediction release
+> `5713f60`) on 2026-12-17. It additionally
 > ships the NumPy-first `gnm-shape` wheel with bundled **GNM v4.0 and v3.0
 > HEAD** weights for offline use, and packages the official
 > **`gnm.prediction`** and **`gnm.shape.conversion`** releases. See
