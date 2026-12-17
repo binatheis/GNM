@@ -12,9 +12,11 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Builds a pure-Python "core" wheel of gnm-shape (NumPy backend only, without
-# the visualization/training frameworks required by the official pyproject).
-# The wheel bundles the GNM v4 and legacy v3 HEAD weights for offline use.
+# Builds a pure-Python "core" wheel of gnm-shape (NumPy GNM backend without
+# TensorFlow/JAX/PyTorch in the mandatory dependency set). It ships the official
+# gnm.prediction and gnm.shape.conversion packages from upstream;
+# prediction-only dependencies are optional extras. The wheel bundles the GNM
+# v4 and legacy v3 HEAD weights for offline use.
 #
 # The workflow overlays ci/wheel/pyproject.toml onto the repository root
 # pyproject.toml (upstream moved it there), builds the wheel from the root,
@@ -78,7 +80,7 @@ jobs:
         run: |
           gh release create gnm-wheel-v4.0.0 \
             --title "gnm-shape core wheel (NumPy-only)" \
-            --notes "Pure-Python wheel of gnm-shape built from $(git rev-parse --short HEAD). Bundles GNM v4.0 and v3.0 HEAD weights for offline use. Drop into a Blender extension's wheels/ folder." \
+            --notes "Pure-Python wheel of gnm-shape built from $(git rev-parse --short HEAD). Includes upstream gnm.prediction and gnm.shape.conversion. Bundles GNM v4.0 and v3.0 HEAD weights for offline use. Drop into a Blender extension's wheels/ folder." \
             --prerelease \
             dist/*.whl \
           || gh release upload gnm-wheel-v4.0.0 dist/*.whl --clobber

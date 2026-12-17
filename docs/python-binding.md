@@ -7,11 +7,12 @@ files, the new image-to-parameters path, and the practical possibilities and
 limits of the binding.
 
 > **Status (2026-12-17).** The fork is synced with `google/GNM` `main`
-> (`029b771`), which added `GNM v4.0` enums and the v4 test catalog. This fork
-> adds the v4.0 HEAD weights to its offline wheel and includes a minimal GMR v4
-> TFLite wrapper documented below. The upstream public repository did not yet
-> publish its `gnm.prediction` package at sync time; see
-> [GMR v4: image to GNM parameters](#gmr-v4-image-to-gnm-parameters).
+> (`5713f60`), which added GNM v4.0 support and the official `gnm.prediction`
+> package (`gnm.shape.conversion` was released at the same time). This fork
+> adds the v4.0 HEAD weights to its offline wheel and packages the official
+> prediction and OpenXR conversion code. The former fork-local GMR wrapper was
+> removed in favour of the official implementation; see
+> [GNM Prediction and GMR v4](#gnm-prediction-and-gmr-v4).
 
 ---
 
@@ -26,13 +27,13 @@ from the trimmed [`ci/wheel/pyproject.toml`](../ci/wheel/pyproject.toml).
 | Item | Value |
 | :--- | :--- |
 | Distribution name | `gnm-shape` |
-| Version | `4.0.0+audiorig.1` |
-| Wheel filename | `gnm_shape-4.0.0+audiorig.1-py3-none-any.whl` |
+| Version | `4.0.0+audiorig.2` |
+| Wheel filename | `gnm_shape-4.0.0+audiorig.2-py3-none-any.whl` |
 | Import path | `gnm.shape` (kept for compatibility with upstream and AudioRig) |
 | Runtime dependencies | `numpy`, `absl-py`, `etils[enp,epath]`, `immutabledict`, `jaxtyping`, `typeguard==2.13.3`, `typing-extensions` |
 | Python | 3.12 or newer |
 | Model versions | GNM v4.0 (primary) and GNM v3.0 (legacy compatibility) |
-| Backend | NumPy only (plus a lazy LiteRT import for the optional GMR path) |
+| Backend | NumPy GNM shape by default; prediction runtimes are optional extras |
 
 What is **included** in the wheel:
 
@@ -41,12 +42,25 @@ What is **included** in the wheel:
 * The legacy GNM v3.0 `HEAD` weights, also offline.
 * Upstream model loading, data-schema, UDIM, landmarks, and semantic-sampler
   helpers that do not require TensorFlow.
-* A fork-local `gnm.prediction` GMR v4 wrapper (LiteRT is optional and lazy).
+* The **official upstream** `gnm.prediction` package: GLR/GMR predictors, the
+  JAX fitter, model catalog/loaders, and the prediction examples.
+* The official `gnm.shape.conversion` package, including the OpenXR expression
+  mapper.
 
-What is **not** included: the JAX/PyTorch/TensorFlow backends, upstream
-visualization extras, GLR v4, the OpenXR expression mapper, and GMR weights.
-Those remain available from upstream / Hugging Face, but are outside this
-NumPy-only wheel.
+The **mandatory** install stays NumPy-only: importing `gnm.shape.gnm_numpy` does
+not import JAX, PyTorch, TensorFlow, OpenCV, or LiteRT. The prediction and
+conversion packages are present in the wheel, but their heavier runtimes are
+declared as optional extras:
+
+| Extra | Adds | Use for |
+| :--- | :--- | :--- |
+| `gmr` | `ai-edge-litert`, `opencv-python`, `scipy` | Official GMR/GLR inference path only |
+| `predict` | `gmr` deps plus JAX, Optax, Chex, Einops, Pillow, Matplotlib, MediaPy, Pygltflib | Full `gnm.prediction` runtime, including the JAX fitter |
+| `predict-all` | `predict` plus Mitsuba/Dr.Jit | Prediction examples with 3D rendering |
+| `openxr` | `tensorflow`, `scipy` | `gnm.shape.conversion` OpenXR mapper (upstream currently imports TensorFlow there) |
+
+Prediction checkpoints are **not** embedded in the wheel: GLR, GMR, and the
+OpenXR mapper are downloaded and cached on first use by the official loaders.
 
 ---
 
@@ -64,7 +78,18 @@ For a Blender extension, copy the wheel into the extension's `wheels/`
 directory and add it to `blender_manifest.toml`. For standalone Python:
 
 ```bash
-python -m pip install "gnm_shape-4.0.0+audiorig.1-py3-none-any.whl"
+python -m pip install "gnm_shape-4.0.0+audiorig.2-py3-none-any.whl"
+```
+
+To enable the official prediction runtime at the same time, use one of the
+extras declared by the wheel:
+
+```bash
+# GMR/GLR predictors only (no JAX fitter)
+python -m pip install "gnm_shape-4.0.0+audiorig.2-py3-none-any.whl[gmr]"
+
+# Full gnm.prediction runtime (JAX fitter included)
+python -m pip install "gnm_shape-4.0.0+audiorig.2-py3-none-any.whl[predict]"
 ```
 
 ### Building it from this checkout
@@ -79,13 +104,15 @@ python -m pip install build
 cp ci/wheel/pyproject.toml pyproject.toml   # temporary overlay
 python -m build --wheel .
 git restore pyproject.toml                  # restore upstream metadata
-python -m pip install dist/gnm_shape-4.0.0+audiorig.1-py3-none-any.whl
+python -m pip install dist/gnm_shape-4.0.0+audiorig.2-py3-none-any.whl
 python ci/wheel/smoke_test.py
 ```
 
 `ci/wheel/smoke_test.py` verifies that both bundled head models load with no
 network, checks the v4.0 checksum, evaluates the template, exercises bind-pose
-and pose-corrective helpers, and checks the UDIM accessors.
+and pose-corrective helpers, checks the UDIM accessors, and verifies that the
+official prediction/conversion packages are present without importing their
+heavy optional dependencies.
 
 > Upstream `google-gnm` moved its package metadata to the root and renamed the
 > distribution to `google-gnm`. This fork deliberately keeps the distribution
@@ -346,157 +373,243 @@ bundled.
 
 ---
 
-## 7. GMR v4: image to GNM parameters
+## 7. GNM Prediction and GMR v4
 
-### What it does
+On 2026-12-17 upstream released the full **GNM Prediction** suite in commit
+`5713f60` (`gnm.prediction`), together with the OpenXR conversion package
+(`gnm.shape.conversion`). The fork now ships the official upstream code instead
+of the small compatibility wrapper that was documented here before. The
+authoritative API guide is
+[gnm/prediction/README.md](../gnm/prediction/README.md); this section summarises
+the parts that matter for this binding.
 
-Given a cropped face image of shape `(1, 252, 252, 3)`, uint8 RGB, the GMR
-v4 TFLite model returns:
+The suite contains four composable pieces:
 
-| Output | Shape | This wrapper exposes |
+* **GNM Landmarks Regressor (GLR):** `gnm.prediction.predictors.landmarks.LandmarkModel`
+  predicts 729 dense 2D facial/tongue landmarks with per-point uncertainty.
+  Presets: `vit_large` (~1.6 GB) and `edge_xxs` (~33 MB).
+* **GNM Mesh Regressor (GMR):** `gnm.prediction.predictors.gmr.GMRModel`
+  predicts identity, expression, per-joint rotations, and camera-space
+  translation from a cropped face image. Preset: `vit_large` (~1.9 GB).
+* **Fitter:** the JAX-based `gnm.prediction.fitter.first_order_fitter.FirstOrderFitter`
+  refines GMR estimates against 2D landmarks, priors, collisions, and temporal
+  constraints. It can fit one image, several images of one person, independent
+  images, or video.
+* **OpenXR Mapper:** `gnm.shape.conversion.openxr.openxr_conversion.OpenXRConversion`
+  maps the 383-dimensional GNM v4 expression vector to 68 OpenXR blendshapes
+  (63 face + 5 tongue; gaze channels are masked to zero).
+
+### GMR output contract
+
+`GMRModel` returns a `GMRPrediction` object directly (the official decoder
+converts the TFLite `ROTMATS` outputs to axis-angle using SciPy):
+
+| Attribute | Shape | Meaning |
 | :--- | :--- | :--- |
-| identity coefficients | `(1, 253)` | `prediction.identity` |
-| expression coefficients | `(1, 383)` | `prediction.expression` |
-| per-joint rotation matrices | `(1, 4, 3, 3)` | `prediction.rotation_matrices` and `prediction.rotations` (axis-angle, `(1, 4, 3)`) |
-| camera-space root translation | `(1, 3)` | `prediction.translation` |
+| `identity` | `(B, 253)` | GNM v4 HEAD identity coefficients |
+| `expression` | `(B, 383)` | GNM v4 HEAD expression coefficients |
+| `rotations` | `(B, 4, 3)` | Axis-angle joint rotations |
+| `translation` | `(B, 3)` | Camera-space root translation in metres |
+| `gnm_shape_version` | enum | `GNMShapeVersion.V4_0` for this checkpoint |
+| `gnm_shape_variant` | enum | `GNMShapeVariant.HEAD` for this checkpoint |
+| `gnm_major_version` | property | `GNMMajorVersion.V4` for this checkpoint |
 
-`GMRModel.predict` accepts `(B, 252, 252, 3)` (or a single
-`(252, 252, 3)` image) and loops over the batch because the exported model
-has static batch size 1. All returned arrays are `float32` with the batch
-dimension preserved. `prediction.evaluate(gnm)` evaluates the reconstructed
-parameters with a GNM v4 HEAD model and returns `(B, 17821, 3)` vertices.
+The returned arrays are NumPy `float32` arrays and keep the leading batch
+dimension. The official model is exported with static batch size 1; the
+official `ROIInferenceModel` machinery chunks/pads batches for you.
 
-### Install the optional runtime
+### Install the official prediction runtime
 
-The core wheel intentionally does not depend on LiteRT. Install it only when
-GMR is needed:
-
-```bash
-python -m pip install ai-edge-litert
-```
-
-From a source checkout the fork also declares the optional extra
-`gmr`:
+The core wheel does not pull in LiteRT/OpenCV/JAX. Choose the extra you need:
 
 ```bash
-python -m pip install -e ".[gmr]"
+# GMR/GLR inference only (LiteRT, OpenCV, SciPy)
+python -m pip install "gnm_shape-4.0.0+audiorig.2-py3-none-any.whl[gmr]"
+
+# Complete official prediction suite, including the JAX fitter
+python -m pip install "gnm_shape-4.0.0+audiorig.2-py3-none-any.whl[predict]"
+
+# Optional rendering for the upstream examples
+python -m pip install "gnm_shape-4.0.0+audiorig.2-py3-none-any.whl[predict-all]"
+
+# OpenXR expression mapping (upstream currently imports TensorFlow there)
+python -m pip install "gnm_shape-4.0.0+audiorig.2-py3-none-any.whl[openxr]"
 ```
 
-In this fork the GMR code is
-[`gnm.prediction.predictors.gmr`](../gnm/prediction/predictors/gmr.py) with
-its catalog in
-[`gnm.prediction.models.catalog`](../gnm/prediction/models/catalog.py). It
-follows the public model-card API and imports `ai_edge_litert` only at
-inference time, so importing the core wheel still does not pull it in.
+From the repository root the same environment can be installed with the
+upstream extras, e.g. `python -m pip install -e ".[predict]"` (or
+`".[predict-all]"`). When installing the local wheel, if extras are not
+resolved for a path argument, install the equivalent packages explicitly, for
+example `pip install ai-edge-litert opencv-python scipy` for the GMR path.
 
-### Quick start
+The GMR checkpoint, GLR checkpoints, and OpenXR mapper are **not** bundled in
+the wheel. The official loaders download them on first use and cache them in
+`~/.cache/gnm/prediction/` (override with `cache_dir`, the
+`GNM_PREDICTION_CACHE_DIR` environment variable, or `GNM_CACHE_DIR` for a
+shared cache root). `GMRModel.from_remote(...)` accepts
+`source=GNMRemoteSource.HTTP` (default), `HUGGING_FACE`, or `KAGGLE`,
+`force_download=True`, `cache_dir=...`, and the backend options documented in
+the upstream README.
+
+### GMR quick start (official API)
 
 ```python
 import numpy as np
-from gnm import gnm_specs
 from gnm.prediction.models import catalog
 from gnm.prediction.predictors import gmr
-from gnm.shape import gnm_numpy, gnm_shape_specs
+from gnm.prediction.predictors.core import rectangle
+from gnm.shape import gnm_numpy
+
+# Full-frame uint8 RGB image, shape (H, W, 3).
+image = np.zeros((480, 640, 3), dtype=np.uint8)  # replace with a real image
+x0, y0, x1, y1 = 200, 60, 420, 360               # face box from your detector
 
 model = gmr.GMRModel.from_remote(
-    version=gnm_specs.GNMMajorVersion.V4,
-    variant=gnm_shape_specs.GNMShapeVariant.HEAD,
+    version=gnm_numpy.GNMMajorVersion.V4,
+    variant=gnm_numpy.GNMVariant.HEAD,
     preset=catalog.GMRModelPreset.VIT_LARGE,
 )
 
-# Replace with a real cropped face. uint8 RGB, values in [0, 255].
-image = np.zeros((1, 252, 252, 3), dtype=np.uint8)
-prediction = model.predict(image)
+box = rectangle.Rectangle(top_left=(x0, y0), size=(x1 - x0, y1 - y0))
+roi = model.roi_from_box(box)                 # ROI object for this model
+prediction = model.predict_from_rois([image], [roi])
 
-print(prediction.identity.shape)        # (1, 253)
-print(prediction.expression.shape)      # (1, 383)
-print(prediction.rotations.shape)       # (1, 4, 3) axis-angle
-print(prediction.translation.shape)     # (1, 3) metres, camera space
+print(prediction.identity.shape)    # (1, 253)
+print(prediction.expression.shape)  # (1, 383)
+print(prediction.rotations.shape)   # (1, 4, 3), axis-angle
+print(prediction.translation.shape) # (1, 3), metres, camera space
 
-# Turn the prediction into vertices with the v4 model.
+# Reconstruct the mesh with the bundled offline GNM v4.0 HEAD weights.
 gnm = gnm_numpy.GNM.from_local(
-    gnm_numpy.GNMMajorVersion.V4, gnm_numpy.GNMVariant.HEAD
+    gnm_numpy.GNMMajorVersion.V4,
+    gnm_numpy.GNMVariant.HEAD,
 )
-vertices = prediction.evaluate(gnm)     # (1, 17821, 3)
+vertices = gnm(
+    identity=prediction.identity[0],
+    expression=prediction.expression[0],
+    rotations=prediction.rotations[0],
+    translation=prediction.translation[0],
+)
+print(vertices.shape)               # (17821, 3)
 ```
 
-`from_remote` downloads `model.tflite` and `metadata.json` on first use and
-caches them under `<gnm cache>/gmr-v4/v4_0/tflite/gmr_head/` (the default GNM
-cache is `~/.cache/gnm/models`). Use `force_download=True` to refresh and
-`num_threads=N` to control LiteRT CPU threads. Sources `HTTP` and
-`HUGGING_FACE` are supported; `KAGGLE` uses the published
-`google/gmr-v4/tfLite/gmr_head_v4_0` handle if `kagglehub` is installed.
-You can also point the wrapper at a local folder containing `model.tflite`
-and `metadata.json`:
+`rectangle.Rectangle` takes a top-left corner and a `(width, height)` size.
+`model.roi_from_box(box)` uses the model's ROI settings and returns an `ROI`
+object consumed by `predict_from_rois`. You can also call
+`model.predict_from_rois([image], [roi], batch_size=N)` for explicit chunking
+(within the model's static-batch constraints).
+
+### Face detection with GLR
+
+GMR itself is not a face detector. For full photographs the official pipeline
+uses GLR (`LandmarkModel`) and the iterative detector to find a tight face box:
 
 ```python
-model = gmr.GMRModel.from_custom_dir(
-    r"D:\models\gmr_head_v4_0",
-    num_threads=4,
+from gnm.prediction.predictors import landmarks
+from gnm.prediction.predictors.detectors import iterative_detector
+
+landmark_model = landmarks.LandmarkModel.from_remote(
+    version=gnm_numpy.GNMMajorVersion.V4,
+    variant=gnm_numpy.GNMVariant.HEAD,
+    preset=catalog.LandmarkModelPreset.VIT_LARGE,  # or EDGE_XXS (~33 MB)
 )
+detector = iterative_detector.IterativeDetector(model=landmark_model)
+boxes = detector.predict_from_image(image)
+if not boxes:
+    raise ValueError("No face detected")
+roi = model.roi_from_box(boxes[0])
+prediction = model.predict_from_rois([image], [roi])
 ```
 
-`model.roi_info` exposes the metadata ROI settings (252x252,
-`expansion_factor=0.2`, replicate padding).
+`SlidingWindowDetector` is the alternative recommended by upstream for small or
+challenging faces (slower). Both detectors are in
+`gnm.prediction.predictors.detectors`. `LandmarkModel.predict_from_image`
+returns `Dense2DLandmarks` with `image_coordinates` `(B, 729, 2)` and
+`image_sigmas` uncertainty estimates. If you already have a reliable external
+face detector, pass its box to `roi_from_box` (as in the quick start above) and
+skip GLR.
 
-### From a full image: ROI cropping
+### Camera intrinsics
 
-GMR expects an already cropped face. It is **not** a face detector. The
-wrapper includes a small NumPy helper that crops a square region around a
-caller-supplied face box:
-
-```python
-# box = (x_min, y_min, x_max, y_max) in pixel coordinates of the full image
-roi = model.roi_from_box(frame_rgb, (400, 100, 600, 320))  # (252,252,3) uint8
-prediction = model.predict(roi)                             # (1, ...)
-# or directly:
-prediction = model.predict_from_image(frame_rgb, (400, 100, 600, 320))
-```
-
-The helper expands the longer box side by `expansion_factor`, samples the
-square crop into the 252x252 model input, and replicates border pixels when
-the crop extends outside the image. For best results use the face detector /
-landmark-based crop recommended by the GMR model card (or GLR v4 for dense
-landmarks); `predict_from_rois` accepts a list or batch of pre-cropped ROIs.
-
-### Using camera intrinsics
-
-The second exported signature takes a 3x3 pinhole intrinsics matrix in
+The second exported GMR signature accepts a pinhole intrinsics matrix in
 **ROI-crop pixel space**:
 
 ```python
+from gnm.prediction.predictors.core import camera
+
+height, width = image.shape[:2]
 cam_model = gmr.GMRModel.from_remote(
-    version=gnm_specs.GNMMajorVersion.V4,
-    variant=gnm_shape_specs.GNMShapeVariant.HEAD,
+    version=gnm_numpy.GNMMajorVersion.V4,
+    variant=gnm_numpy.GNMVariant.HEAD,
     preset=catalog.GMRModelPreset.VIT_LARGE,
     signature="inference_with_camera_to_image",
 )
-# camera_to_image: (3,3) or (B,3,3), float32, in the cropped 252x252 space
-prediction = cam_model.predict(images, camera_to_image=K_roi)
+intrinsics = camera.PinholeIntrinsics.from_image_sizes([(width, height)])
+roi = cam_model.roi_from_box(box)
+prediction = cam_model.predict_from_rois(
+    [image],
+    [roi],
+    camera_to_image=intrinsics.crop([roi]),
+)
 ```
 
-Passing intrinsics to a model loaded with the plain `inference` signature
-raises an error (and vice versa: the camera signature requires intrinsics).
-If you have intrinsics for the original image, transform them to the ROI crop
-space first (for example with the upstream camera utilities); do not pass
-full-frame intrinsics unchanged.
+The upstream helper `intrinsics.crop([roi])` transforms full-image intrinsics
+to the crop space; do not pass full-frame intrinsics unchanged. Models loaded
+with the default `inference` signature do not accept `camera_to_image`; pass
+`signature="inference_with_camera_to_image"` when you have intrinsics.
+
+### Fitting and OpenXR conversion
+
+The JAX fitter and the OpenXR mapper are part of the official release. Their
+complete pipelines are documented in
+[gnm/prediction/README.md](../gnm/prediction/README.md). At a glance:
+
+```python
+# After installing the `predict` extra:
+from gnm.prediction.fitter import first_order_fitter
+from gnm.prediction.fitter.scenarios import presets
+# See the official fit_gnm_to_image.py / fit_gnm_to_video.py examples for the
+# full FirstOrderFitter pipeline (GLR + GMR + PnP initialization + losses).
+
+# After installing the `openxr` extra:
+from gnm.shape.conversion.openxr import openxr_conversion
+
+conversion = openxr_conversion.OpenXRConversion.from_remote(
+    gnm_numpy.GNMMajorVersion.V4
+)
+openxr_parameters = conversion.pca_to_openxr(prediction.expression[0])
+print(openxr_parameters.shape)  # (68,), values in [0, 1]
+```
+
+The upstream conversion README also documents optional temporal
+postprocessors (`SelectiveSmoothingPostprocessor`, `TonguePostprocessor`,
+`EyeWinkPostprocessor`) and the reverse `openxr_to_pca` direction.
+
+### Loading local checkpoints
+
+```python
+model = gmr.GMRModel.from_custom_dir(r"D:\models\gmr_head_v4_0")
+```
+
+The directory must contain the checkpoint plus its `metadata.json`; the
+signature defaults to `metadata.default_signature` and can be overridden with
+`signature=...`. The same `from_custom_dir` API exists on `LandmarkModel`.
 
 ### Important boundaries
 
-* GMR is single-frame and single-face. It has no built-in multi-person
-  detector or temporal smoothing; pair it with a detector and temporal
-  tracker/smoothing for video.
+* GMR/GLR are single-face models; they do not include a multi-person detector
+  or temporal tracker by themselves. Upstream provides detectors and trackers
+  around them.
 * The GMR model card lists **biometric surveillance/identification** and
   **medical diagnosis** as out of scope. Respect those limits and the Apache
   2.0 license.
-* The download is large (~1.87 GB) and inference is a ViT-L model; budget
-  disk, RAM, and CPU time accordingly. It is not embedded in `gnm-shape`.
-* This fork wrapper is a minimal compatibility layer written against the
-  public GMR v4 model card and validated against the released TFLite files.
-  The official upstream `gnm.prediction` package (which also covers the
-  upstream fitter and other predictors) may supersede it in a future sync.
-
----
+* GMR (~1.9 GB) and GLR vit_large (~1.6 GB) are large downloads; inference is
+  heavy compared with the NumPy geometry path. Use GLR `edge_xxs` where a
+  lighter landmark model is sufficient. The core geometry wheel remains
+  lightweight; only install the prediction extras you need.
+* The `gnm` import path for prediction code is `gnm.prediction.*`; the GNM
+  shape model remains `gnm.shape.gnm_numpy`. The prediction fitter needs JAX
+  and is not available with only the `gmr` extra.
 
 ## 8. Possibilities of the new stack
 
@@ -508,19 +621,23 @@ full-frame intrinsics unchanged.
    of crops. Outputs are plain NumPy arrays, so they can be stored alongside
    images, passed to the Blender armature path, or used to reconstruct meshes.
    The model card reports 6.00 mm root-aligned MPVE on its evaluation set.
-3. **AudioRig / Blender avatars.** `prediction.evaluate(gnm)` produces the
-   same vertex layout as any v4 GNM evaluation. Bind pose and pose correctives
-   are available for driving a Blender armature; GNM's semantic sampler plus
-   expression coefficients cover expressive animation. Keep using v4
-   coefficients with the v4 model.
+3. **AudioRig / Blender avatars.** Passing `prediction.identity[0]`,
+   `prediction.expression[0]`, `prediction.rotations[0]`, and
+   `prediction.translation[0]` to `gnm(...)` produces the same vertex layout as
+   any v4 GNM evaluation. Bind pose and pose correctives are available for
+   driving a Blender armature; GNM's semantic sampler plus expression
+   coefficients cover expressive animation. Keep using v4 coefficients with
+   the v4 model.
 4. **Fitting and landmarks.** The companion [GLR v4](https://huggingface.co/google/glr-v4)
    predicts 729 dense 2D landmarks (663 face + 66 tongue) and per-point
-   uncertainties; the upstream fitter and landmark utilities can use them for
-   refinement. GLR is not wrapped in this fork.
+   uncertainties; the official fitter and landmark utilities now included from
+   upstream can use them for refinement. The JAX fitter needs the `predict`
+   extra and provides single-image, multi-image, and video scenarios.
 5. **XR interoperability.** The [OpenXR Expression Mapper v4](https://huggingface.co/google/gnm-expression-mapper-v4)
    maps the full 383-dimensional GNM v4 expression vector to 68 Khronos
    OpenXR blendshapes (63 face + 5 tongue; gaze channels masked to zero) for
-   real-time avatar animation. Also outside this core wheel.
+   real-time avatar animation. The official conversion code is included in the
+   wheel; install the `openxr` extra for its TensorFlow runtime.
 6. **Texture and UDIM workflows.** UDIM mapping (`1001`-`1007`) gives skin,
    eyes, teeth, tongue, and interiors independent texture space for rendering
    pipelines.
@@ -556,8 +673,21 @@ face crop (252x252 RGB)
 * **New v4 artifacts.** The v4.0 HEAD `.npz` is committed under
   `gnm/shape/data/versions/v4_0/` and shipped via package data. The legacy
   v3.0 file is unchanged.
-* **GMR wrapper.** Added under `gnm/prediction/` with optional
-  `ai-edge-litert`; importing `gnm.shape` does not import it.
+* **Official prediction release.** Upstream commit `5713f60` added
+  `gnm.prediction` and `gnm.shape.conversion` together with GLR/GMR predictors,
+  the JAX fitter, the OpenXR mapper, prediction CI workflows, and catalog /
+  checkpoint loaders. The fork merged that release and removed its former
+  fork-local GMR compatibility wrapper rather than keeping a duplicate
+  `gnm.prediction` API.
+* **Wheel packaging for prediction.** The trimmed wheel now packages the
+  official prediction and conversion code and their package data (fitter
+  vertex groups and sample data). Prediction dependencies are optional extras:
+  `gmr` for the minimal GMR/GLR inference path, `predict` for the full suite,
+  `predict-all` for rendering, and `openxr` for the TensorFlow-based OpenXR
+  conversion. The mandatory dependency set stays NumPy-only.
+* **Prediction cache.** Prediction checkpoints use the official cache
+  (`~/.cache/gnm/prediction/`, `GNM_PREDICTION_CACHE_DIR`, or `GNM_CACHE_DIR`)
+  and are not committed to the fork.
 * **Docs.** Upstream's project website files live under `docs/` too; this
   guide is `docs/python-binding.md` and does not modify that site.
 
@@ -567,12 +697,15 @@ After syncing upstream again, run at least:
 python -m pytest -q \
   gnm/shape/gnm_base_test.py \
   gnm/shape/gnm_data_loader_test.py \
-  gnm/prediction/predictors/gmr_test.py
+  gnm/prediction/models/catalog_test.py
 python ci/wheel/smoke_test.py   # after installing the built wheel
 ```
 
-The full upstream suite (JAX/PyTorch/TensorFlow/visualization) is outside the
-scope of this trimmed wheel.
+The upstream prediction test suite requires the `predict`/`dev` dependencies
+(including TensorFlow used by its test utilities); run it with
+`python -m pytest gnm/prediction` after installing those extras. The full
+shape suite (JAX/PyTorch/TensorFlow/visualization) remains outside the scope
+of this trimmed wheel.
 
 ---
 
@@ -584,5 +717,7 @@ scope of this trimmed wheel.
 * GNM OpenXR Expression Mapper v4:
   <https://huggingface.co/google/gnm-expression-mapper-v4>
 * Upstream repository: <https://github.com/google/GNM>
+* Upstream prediction guide: [gnm/prediction/README.md](../gnm/prediction/README.md)
+* Upstream OpenXR conversion guide: [gnm/shape/conversion/README.md](../gnm/shape/conversion/README.md)
 * Technical report: <https://arxiv.org/abs/2607.23687>
 * Model licenses: Apache 2.0.

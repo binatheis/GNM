@@ -13,22 +13,25 @@
 # limitations under the License.
 
 # Trimmed pyproject.toml used by .github/workflows/build-wheel.yml to build the
-# AudioRig pure-Python "core" wheel of gnm-shape (NumPy backend only, no
-# visualization or training frameworks). Upstream moved the official
-# pyproject.toml to the repository root, so the workflow overlays this file
-# onto the root pyproject.toml at build time; the upstream file is untouched in
-# normal checkouts.
+# AudioRig "core" wheel of gnm-shape (NumPy GNM backend without TensorFlow in
+# the mandatory dependency set). Upstream moved the official pyproject.toml to
+# the repository root, so the workflow overlays this file onto the root
+# pyproject.toml at build time; the upstream file is untouched in normal
+# checkouts.
 #
-# Real runtime dependencies of the NumPy geometry path after the v4 sync:
+# The wheel ships the upstream GNM Shape code plus the upstream
+# `gnm.prediction` and `gnm.shape.conversion` packages. Mandatory dependencies
+# stay limited to the NumPy geometry path:
 #   - numpy
 #   - absl-py (absl.logging)
 #   - etils (enp + epath)
 #   - immutabledict (gnm_udim.UDIM_TILES)
 #   - jaxtyping + typeguard (array annotations in gnm_common / gnm_xnp)
 #   - typing-extensions
-# Everything else in the official dependency list (tensorflow, opencv-python,
-# trimesh, imageio, ipywidgets, notebook, scipy, ...) is only used by
-# visualization/, demos/, prediction/ or tests and is intentionally excluded.
+# Prediction dependencies are optional. `gnm.prediction` is imported lazily by
+# callers; installing the `predict` extra adds the JAX fitter, GLR/GMR LiteRT
+# runtime, OpenCV, SciPy, and the official visualisation helpers. The smaller
+# `gmr` extra is enough for the GMR/GLR inference path without the JAX fitter.
 #
 # The wheel bundles the GNM v4.0 HEAD weights (fetched from
 # https://huggingface.co/google/gnm-v4) plus the legacy v3.0 HEAD weights so
@@ -42,8 +45,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gnm-shape"
-version = "4.0.0+audiorig.1"
-description = "GNM Shape Library (AudioRig core NumPy wheel, v3 and v4 weights included)"
+version = "4.0.0+audiorig.2"
+description = "GNM Shape + Prediction (AudioRig core NumPy wheel, v3/v4 weights included)"
 readme = "README.md"
 requires-python = ">=3.12"
 license = {text = "Apache-2.0"}
@@ -58,13 +61,42 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Minimal official GMR/GLR inference path (TFLite + ROI image handling).
 gmr = [
     "ai-edge-litert",
+    "opencv-python",
+    "scipy",
+]
+# Full upstream GNM Prediction runtime, including the JAX fitter.
+predict = [
+    "ai-edge-litert",
+    "chex",
+    "einops",
+    "jax",
+    "matplotlib",
+    "mediapy",
+    "opencv-python",
+    "optax>=0.2.4",
+    "pillow",
+    "pygltflib",
+    "scipy",
+]
+predict-all = [
+    "gnm-shape[predict]",
+    "drjit",
+    "mitsuba",
+]
+# The upstream OpenXR expression mapper currently imports TensorFlow.
+openxr = [
+    "scipy",
+    "tensorflow",
 ]
 
 [tool.setuptools.packages.find]
 include = ["gnm*"]
 exclude = [
+    "gnm.prediction.demos",
+    "gnm.prediction.demos.*",
     "gnm.shape.demos",
     "gnm.shape.demos.*",
 ]
@@ -76,6 +108,12 @@ exclude = [
     "data/**/*.jpg",
     "data/**/*.md",
     "data/**/*.txt",
+]
+"gnm.prediction" = [
+    "data/fitter/vertex_groups/*.npz",
+    "fitter/sample_data/**/*.jpg",
+    "fitter/sample_data/**/*.mp4",
+    "fitter/sample_data/README.md",
 ]
 # NOTE: upstream package-data also ships "assets/**/*" (README artwork, tens of
 # MB of teaser images never referenced by the code). It is excluded here to

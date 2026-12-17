@@ -23,11 +23,15 @@ Verifies, after installing the freshly built wheel, that:
   5. The pose helpers used by the AudioRig add-on (bind pose + pose
      correctives) run and match the template at rest.
   6. The UDIM accessors work with the bundled model files.
+  7. The official upstream prediction/conversion packages are present in the
+     wheel without being imported (and without pulling in heavy frameworks) by
+     the core geometry path.
 
 Run with the wheel installed:  python ci/wheel/smoke_test.py
 """
 
 import hashlib
+import importlib.util
 import sys
 
 import numpy as np
@@ -151,6 +155,18 @@ def main() -> int:
 
   _assert_no_heavy_frameworks()
 
+  # The upstream prediction and OpenXR conversion packages must ship in the
+  # wheel. They are intentionally not imported here: prediction has optional
+  # dependencies beyond the core NumPy geometry path.
+  for module_name in (
+      'gnm.prediction',
+      'gnm.prediction.predictors.gmr',
+      'gnm.prediction.fitter.first_order_fitter',
+      'gnm.shape.conversion.openxr.openxr_conversion',
+  ):
+    if importlib.util.find_spec(module_name) is None:
+      raise AssertionError(f'expected wheel package is missing: {module_name}')
+
   print(
       'SMOKE TEST OK:',
       f'model=v{gnm_v4.version}',
@@ -158,7 +174,7 @@ def main() -> int:
       f'expression_dim={gnm_v4.expression_dim}, joints={gnm_v4.num_joints},',
       f'vertex_groups={len(gnm_v4.vertex_group_names)},',
       f'udim_tiles={sorted(set(gnm_v4.quad_udim_tiles.tolist()))},',
-      'bundled=v4 head + v3 head',
+      'bundled=v4 head + v3 head, prediction=upstream package present',
   )
   return 0
 
