@@ -3,16 +3,8 @@ name: Linux
 on:
   push:
     branches: [main, master]
-    paths:
-      - 'gnm/shape/**'
-      - 'copy.bara.sky'
-      - '.github/workflows/**'
   pull_request:
     branches: [main, master]
-    paths:
-      - 'gnm/shape/**'
-      - 'copy.bara.sky'
-      - '.github/workflows/**'
   schedule:
     # Run weekly on Sundays at 00:00 UTC to catch regressions caused by upstream dependency updates
     - cron: '0 0 * * 0'
@@ -31,7 +23,9 @@ concurrency:
 jobs:
   linux:
     name: Linux
-    uses: ./.github/workflows/reusable-shape-test.yml
+    uses: ./.github/workflows/reusable-test.yml
     with:
       os: ubuntu-latest
-      python-version: "3.13"
+      extras: "all,dev"
+      test-path: "gnm/shape"
+      ignore-subdir: "visualization"

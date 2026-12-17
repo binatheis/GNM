@@ -18,14 +18,12 @@ import io
 from typing import Any
 
 from etils import epath
+from gnm.shape import gnm_shape_specs_utils
 from gnm.shape.data.versions import gnm_models_catalog
 from gnm.shape.data.versions import gnm_specs
 import numpy as np
 
 
-
-# `load_model_from_remote`, `load_model_from_custom_file`) into separate
-# modules to reduce the number of copybara strips in this file.
 _VARIANT_TO_MODEL_FILE_NAME_MAP = (
     gnm_models_catalog.VARIANT_TO_MODEL_FILE_NAME_MAP
 )
@@ -38,17 +36,14 @@ def major_to_newest_full_version(
     major: gnm_specs.GNMMajorVersion,
 ) -> gnm_specs.GNMVersion:
   """Returns the newest GNMVersion for a given GNMMajorVersion."""
-  minors = [
-      e for e in gnm_specs.GNMVersion if e.value.split('.')[0] == major.value
-  ]
-  return sorted(minors, key=lambda e: int(e.value.split('.')[1]))[-1]
+  return gnm_shape_specs_utils.major_to_newest_full_version(major)
 
 
 def full_version_to_major(
     version: gnm_specs.GNMVersion,
 ) -> gnm_specs.GNMMajorVersion:
   """Returns the major version of a GNMVersion."""
-  return gnm_specs.GNMMajorVersion(version.value.split('.')[0])
+  return gnm_shape_specs_utils.full_version_to_major(version)
 
 
 def _get_version_dir_name(version: gnm_specs.GNMMajorVersion) -> str:
@@ -105,7 +100,7 @@ def _load_model_dict_from_file(
 
 def get_default_gnm_cache_dir() -> epath.Path:
   """Returns the default directory for caching downloaded GNM models."""
-  from gnm.shape.oss_data_loaders import oss_data_loaders  # pylint: disable=g-import-not-at-top,import-outside-toplevel
+  from gnm.shape.oss_data_loaders import oss_data_loaders  # pylint: disable=import-outside-toplevel
   return oss_data_loaders.get_default_gnm_cache_dir()
 
 
@@ -115,7 +110,7 @@ def load_model_from_remote(
     **kwargs: Any,
 ) -> dict[str, Any]:
   """Loads GNM model data from a remote source."""
-  from gnm.shape.oss_data_loaders import oss_data_loaders  # pylint: disable=g-import-not-at-top,import-outside-toplevel
+  from gnm.shape.oss_data_loaders import oss_data_loaders  # pylint: disable=import-outside-toplevel
   return oss_data_loaders.load_model_from_remote(version, variant, **kwargs)
 def load_model_from_custom_file(
     model_file: epath.PathLike,

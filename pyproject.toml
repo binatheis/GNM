@@ -1,0 +1,84 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "google-gnm"
+version = "3.0.0"
+description = "GNM: Generative aNthropometric Model"
+readme = "README.md"
+requires-python = ">=3.12"
+license = {text = "Apache-2.0"}
+dependencies = [
+    "absl-py",
+    "etils",
+    "imageio",
+    "immutabledict",
+    "importlib_resources",
+    "ipywidgets",
+    "jaxtyping",
+    "notebook",
+    "numpy",
+    "opencv-python",
+    "opt-einsum",
+    "rtree",
+    "scipy",
+    "tensorflow",
+    "tqdm",
+    "trimesh",
+    "typeguard==2.13.3",
+    "typing_extensions",
+]
+
+[project.optional-dependencies]
+jax = [
+    "jax",
+]
+pytorch = [
+    "torch",
+]
+mitsuba = [
+    "drjit",
+    "mitsuba",
+]
+all = [
+    "google-gnm[jax,pytorch,mitsuba]",
+]
+dev = [
+    "huggingface-hub",
+    "kagglehub",
+    "pytest",
+    "pylint",
+    "mediapy",
+]
+
+[tool.setuptools.packages.find]
+include = ["gnm*"]
+exclude = [
+    "gnm.shape.demos",
+    "gnm.shape.demos.*",
+]
+
+[tool.setuptools.package-data]
+"gnm.shape" = [
+    "data/**/*.png",
+    "data/**/*.jpg",
+    "data/**/*.md",
+    "data/semantic_sampler/*.npz",
+    "data/**/*.txt",
+    "assets/**/*",
+]

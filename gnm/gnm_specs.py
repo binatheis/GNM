@@ -12,24 +12,12 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Script to run all GNM tests."""
+"""GNM ecosystem specifications."""
 
-import os
-import sys
-import unittest
-from absl import app
-from absl.testing import absltest
+import enum
 
 
-def main(_):
-  # Discover and run all tests inside this package directory and subdirectories.
-  start_dir = os.path.dirname(os.path.abspath(__file__))
-  loader = absltest.TestLoader()
-  suite = loader.discover(start_dir=start_dir, pattern='*_test.py')
-  runner = unittest.TextTestRunner(verbosity=2)
-  result = runner.run(suite)
-  sys.exit(0 if result.wasSuccessful() else 1)
-
-
-if __name__ == '__main__':
-  app.run(main)
+class GNMMajorVersion(enum.StrEnum):
+  """Specifies GNM major version. Use for version-dependent behavior."""
+  V3 = '3'
+  V4 = '4'

@@ -27,9 +27,6 @@ from gnm.shape import gnm_factory_mixins
 from gnm.shape.data.versions import gnm_specs
 
 
-
-# `from_remote`) into separate public/internal mixin modules, selected via
-# copybara, to reduce the number of copybara strips in this class.
 @dataclasses.dataclass(init=False)
 class GNMBase(gnm_factory_mixins.GNMFactoryMethodsMixin, abc.ABC):
   """Base GNM class."""
@@ -124,3 +121,4 @@ class GNMBase(gnm_factory_mixins.GNMFactoryMethodsMixin, abc.ABC):
   def body_part(self) -> gnm_specs.GNMBodyPart:
     """Returns the body part of the GNM model."""
     return gnm_specs.GNM_VARIANT_TO_BODY_PART_MAP[self.variant]
+

@@ -61,7 +61,28 @@ class GnmHalfLambertIntegrator(mi.SamplingIntegrator):
             _LIGHT_INTENSITY,
         )
     )
+    self.ambient_light = mi.Float(props.get('ambient_light', 0.0))
     self.include_shading = bool(props.get('include_shading', True))
+    self.backface_culling = bool(props.get('backface_culling', True))
+
+  def traverse(self, callback: mi.TraversalCallback) -> None:
+    """Exposes traversable integrator parameters.
+
+    Args:
+      callback: Mitsuba traversal callback.
+    """
+    super().traverse(callback)
+    callback.put('light_dir', self.light_dir, mi.ParamFlags.NonDifferentiable)
+    callback.put(
+        'light_intensity',
+        self.light_intensity,
+        mi.ParamFlags.NonDifferentiable,
+    )
+    callback.put(
+        'ambient_light',
+        self.ambient_light,
+        mi.ParamFlags.NonDifferentiable,
+    )
 
   def sample(
       self,
@@ -87,6 +108,8 @@ class GnmHalfLambertIntegrator(mi.SamplingIntegrator):
     del sampler, medium
     scene_intersection = scene.ray_intersect(ray, mi.Bool(active))
     is_valid = active & scene_intersection.is_valid()
+    if self.backface_culling:
+      is_valid &= dr.dot(scene_intersection.n, ray.d) < 0.0
 
     has_vertex_colors = scene_intersection.shape.has_attribute('vertex_colors')
     vertex_colors = dr.select(
@@ -130,7 +153,7 @@ class GnmHalfLambertIntegrator(mi.SamplingIntegrator):
   def _shade_half_lambert(
       self,
       scene_intersection: mi.SurfaceInteraction3f,
-      diffuse_reflectance: mi.Color3f | mi.Spectrum,
+      diffuse_reflectance: mi.UnpolarizedSpectrum,
   ) -> mi.Color3f:
     """Computes reflected radiance using the GNM half-Lambert shading model.
 
@@ -160,7 +183,7 @@ class GnmHalfLambertIntegrator(mi.SamplingIntegrator):
     # Transform the (world-space) light direction into the local shading frame;
     # the view direction is already available there as `wi` (== -ray.d).
     light_direction_local = scene_intersection.to_local(
-        mi.Vector3f(self.light_dir)
+        dr.opaque(mi.Vector3f(self.light_dir))
     )
     view_direction_local = scene_intersection.wi
     half_vector_local = dr.normalize(
@@ -173,6 +196,9 @@ class GnmHalfLambertIntegrator(mi.SamplingIntegrator):
     # clamped cosine terms.
     cos_theta_light = mi.Frame3f.cos_theta(light_direction_local)
     cos_theta_view = mi.Frame3f.cos_theta(view_direction_local)
+    cos_theta_light = dr.select(
+        cos_theta_view < 0.0, -cos_theta_light, cos_theta_light
+    )
     n_dot_l = dr.clip((cos_theta_light + 0.8) / 1.8, 0.0, 1.0)
     n_dot_v = dr.clip(dr.abs(cos_theta_view), 0.001, 1.0)
     v_dot_h = dr.clip(dr.dot(view_direction_local, half_vector_local), 0.0, 1.0)
@@ -201,8 +227,12 @@ class GnmHalfLambertIntegrator(mi.SamplingIntegrator):
         )
     )
 
-    return mi.Color3f(
+    directional = (
         n_dot_l * self.light_intensity * (diffuse_contrib + spec_contrib)
+    )
+    return mi.Color3f(
+        (1.0 - self.ambient_light) * directional
+        + self.ambient_light * mi.Color3f(diffuse_reflectance)
     )
 
 

@@ -14,8 +14,7 @@
 
 """Visualization utilities for GNM."""
 
-import collections.abc
-import functools
+from collections.abc import Callable
 from typing import Any
 
 from gnm.shape import gnm_numpy
@@ -24,6 +23,9 @@ from gnm.shape.visualization import render_common
 import numpy as np
 import numpy.typing as npt
 
+GNMMeshRenderer = gnm_pyrender.GNMMeshRenderer
+MeshRenderOutput = render_common.MeshRenderOutput
+
 
 def render_gnm(
     gnm_np: gnm_numpy.GNM,
@@ -31,7 +33,7 @@ def render_gnm(
     world_to_camera: render_common.FloatArray | None = None,
     camera_to_image: render_common.FloatArray | None = None,
     image_size: tuple[int, int] = render_common.DEFAULT_IMAGE_SIZE,
-    triangles: str | npt.NDArray[np.integer] = '~eye_exteriors',
+    triangles: render_common.TriangleGroups = '~eye_exteriors',
     texture: render_common.Texture = render_common.DEFAULT_TEXTURE,
     multisample_antialiasing: int = 2,
     background_color: render_common.ColorOrImage = (
@@ -41,14 +43,16 @@ def render_gnm(
     vertex_colors: npt.NDArray[np.floating] | None = None,
     multiple_gnms: bool = False,
     include_shading: bool = True,
+    ambient_light: float = 0.0,
+    backface_culling: bool = True,
     verbose: bool = False,
-    renderer_factory: collections.abc.Callable[..., Any] = (
+    renderer_factory: Callable[..., Any] = (
         gnm_pyrender.DEFAULT_RENDERER_FACTORY
     ),
 ) -> render_common.FloatArray:
   """Render GNM meshes.
 
-  Uses a pyrender backend to render GNM meshes.
+  Uses a pyrender backend (`GNMMeshRenderer`) to render GNM meshes.
 
   All arguments specified with (...) in their shape are batchable. They can have
   an arbitrary number of leading dimensions, but they must all be broadcastable
@@ -90,9 +94,10 @@ def render_gnm(
       array of triangle indices.
     texture: Optional texture map(s) for GNM. If None, no texture will be used.
       Defaults to a skin edge-flow texture. If given as a single array, this
-      will be used for the skin only. If given as a dictionary, then the keys
-      should be GNM part names, and the values should be arrays. All arrays
-      should be float32 [0-1], (..., H, W, 3).
+      will be used for the skin UDIM tile only. If given as a mapping, then the
+      keys should be UDIM tiles (see `gnm_udim.UdimTile`; GNM part names are
+      deprecated), and the values should be arrays. All arrays should be float32
+      [0-1], (..., H, W, 3).
     multisample_antialiasing: Internally render with e.g., double resolution,
       and then downsample for anti-aliasing.
     background_color: Color for the background. Can either be float (gray), an
@@ -108,6 +113,8 @@ def render_gnm(
       first GNM in the sequence.
     include_shading: Whether to include shading. If False, the mesh will be
       rendered without light or shading.
+    ambient_light: Ambient light floor in [0, 1].
+    backface_culling: Whether to cull back-facing triangles.
     verbose: Whether to print progress bars.
     renderer_factory: Optional factory function returning a
       pyrender.OffscreenRenderer.
@@ -118,26 +125,38 @@ def render_gnm(
   Raises:
     ValueError: If multiple_gnms=True, but vertices is only 2D.
   """
-
-  backend_render_fn = functools.partial(
-      gnm_pyrender.render, renderer_factory=renderer_factory
+  vertices, world_to_camera, camera_to_image = (
+      render_common.resolve_gnm_camera_and_vertices(
+          gnm_np,
+          vertices=vertices,
+          world_to_camera=world_to_camera,
+          camera_to_image=camera_to_image,
+          image_size=image_size,
+          multiple_gnms=multiple_gnms,
+      )
   )
-
-  return render_common.render_gnm_mesh(
+  # Ensure `renderer.close()` frees the offscreen OpenGL context on exit.
+  with GNMMeshRenderer.from_gnm(
       gnm_np=gnm_np,
-      backend_render_fn=backend_render_fn,
-      convert_cameras_to_opengl=True,
-      vertices=vertices,
-      world_to_camera=world_to_camera,
-      camera_to_image=camera_to_image,
-      image_size=image_size,
       triangles=triangles,
       texture=texture,
       multisample_antialiasing=multisample_antialiasing,
-      background_color=background_color,
-      alpha=alpha,
       vertex_colors=vertex_colors,
-      multiple_gnms=multiple_gnms,
       include_shading=include_shading,
+      ambient_light=ambient_light,
+      backface_culling=backface_culling,
       verbose=verbose,
+      renderer_factory=renderer_factory,
+  ) as renderer:
+    render_output: MeshRenderOutput = renderer.render(
+        vertices=vertices,
+        world_to_camera=world_to_camera,
+        camera_to_image=camera_to_image,
+        image_size=image_size,
+        multiple_gnms=multiple_gnms,
+    )
+  return render_output.composite(
+      background=background_color,
+      alpha=alpha,
+      dtype=np.float32,
   )
