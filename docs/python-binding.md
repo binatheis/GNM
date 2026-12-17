@@ -7,7 +7,7 @@ files, the new image-to-parameters path, and the practical possibilities and
 limits of the binding.
 
 > **Status (2026-12-17).** The fork is synced with `google/GNM` `main`
-> (`052e5d8`, including the `5713f60` prediction release), which added GNM
+> (`3a687b7`, including the `5713f60` prediction release), which added GNM
 > v4.0 support and the official `gnm.prediction` package
 > (`gnm.shape.conversion` was released at the same time). This fork
 > adds the v4.0 HEAD weights to its offline wheel and packages the official

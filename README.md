@@ -1,4 +1,8 @@
-# GNM: Generative aNthropometric Model and Ecosystem
+<h1 align="center">GNM: Generative aNthropometric Model and Ecosystem</h1>
+
+<h3 align="center">
+  [ <a href="https://google.github.io/GNM/">🌐 Project Webpage</a> ]
+</h3>
 
 ![GNM Teaser Image](assets/readme/gnm_logo.png)
 
@@ -21,8 +25,8 @@ The ecosystem is released under the Apache 2.0 permissive license suitable for
 both non-commercial and commercial applications.
 
 > **AudioRig fork.** This checkout is the `binatheis/GNM` fork, synced with
-> upstream `google/GNM` `main` (`052e5d8`, including the prediction release
-> `5713f60`) on 2026-12-17. It additionally
+> upstream `google/GNM` `main` (`3a687b7`, including the prediction release
+> `5713f60` and its webpage) on 2026-12-17. It additionally
 > ships the NumPy-first `gnm-shape` wheel with bundled **GNM v4.0 and v3.0
 > HEAD** weights for offline use, and packages the official
 > **`gnm.prediction`** and **`gnm.shape.conversion`** releases. See
@@ -32,11 +36,7 @@ both non-commercial and commercial applications.
 
 ## News
 
-  - [2026-12-17]: Official **GNM Prediction**
-    ([`gnm.prediction`](gnm/prediction/README.md)) and
-    [OpenXR conversion](gnm/shape/conversion/README.md) released upstream and
-    merged into this fork: GLR/GMR predictors, JAX fitter, and OpenXR
-    expression mapper.
+  - [2026-12-17]: ❄️🎄 The GNM Ecosystem keeps growing just in time for the holidays! Say hello to [GNM Prediction](gnm/prediction/README.md), the very first release in our perception stack — explore it and more on our [webpage](https://google.github.io/GNM/)!
   - [2026-12]: [GNM v4.0](https://huggingface.co/google/gnm-v4) and
     [GMR v4.0](https://huggingface.co/google/gmr-v4) released on Hugging Face.
     The companion [GLR v4](https://huggingface.co/google/glr-v4) and
