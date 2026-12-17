@@ -12,4 +12,4 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Predictors that turn images into GNM parameters."""
+"""GNM Predict runtime predictors API."""

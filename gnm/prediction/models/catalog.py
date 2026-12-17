@@ -12,10 +12,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Catalog of the published GNM v4 perception models."""
+"""Model catalog definitions for GNM prediction checkpoints."""
 
-from __future__ import annotations
-
+import abc
+from collections.abc import Mapping
 import dataclasses
 import enum
 
@@ -23,64 +23,342 @@ from gnm import gnm_specs
 from gnm.shape import gnm_shape_specs
 
 
+class PredictionTask(enum.StrEnum):
+  """Prediction model task family."""
+
+  LANDMARKS = 'landmarks'
+  GMR = 'gmr'
+
+
+class ModelFormat(enum.StrEnum):
+  """Serialized model artifact format."""
+
+  SAVED_MODEL = 'saved_model'
+  TFLITE = 'tflite'
+
+
+class LandmarkModelPreset(enum.StrEnum):
+  """Publicly supported landmark detector model presets."""
+
+  VIT_LARGE = 'vit_large'
+  EDGE_XXS = 'edge_xxs'
+
+
 class GMRModelPreset(enum.StrEnum):
-  """Supported GMR backbone presets."""
+  """Publicly supported 3D GMR mesh regressor model presets."""
 
   VIT_LARGE = 'vit_large'
 
 
-@dataclasses.dataclass(frozen=True)
-class GMRModelSpec:
-  """Location and filenames of one GMR release on Hugging Face."""
+@dataclasses.dataclass(frozen=True, kw_only=True)
+class RemoteSpec(abc.ABC):
+  """Abstract base specification for a remote checkpoint location."""
 
-  version: gnm_specs.GNMMajorVersion
-  variant: gnm_shape_specs.GNMShapeVariant
-  preset: GMRModelPreset
+
+@dataclasses.dataclass(frozen=True, kw_only=True)
+class OSSRemoteSpec(RemoteSpec, abc.ABC):
+  """Shared fields for open-source downloadable checkpoint locations."""
+
+  files: tuple[str, ...]
+  sha256_by_file: Mapping[str, str] = dataclasses.field(default_factory=dict)
+
+
+@dataclasses.dataclass(frozen=True, kw_only=True)
+class KaggleSpec(OSSRemoteSpec):
+  """Kaggle Models variation specification."""
+
+  handle: str
+
+
+@dataclasses.dataclass(frozen=True, kw_only=True)
+class HuggingFaceRepoSpec(OSSRemoteSpec, abc.ABC):
+  """Shared fields for Hugging Face repository-backed checkpoint locations."""
+
   repo_id: str
-  release_dir: str
-  model_filename: str = 'model.tflite'
-  metadata_filename: str = 'metadata.json'
+  subdir: str
+
+
+@dataclasses.dataclass(frozen=True, kw_only=True)
+class HuggingFaceSpec(HuggingFaceRepoSpec):
+  """Hugging Face Hub repository specification."""
+
+
+@dataclasses.dataclass(frozen=True, kw_only=True)
+class HuggingFaceHttpSpec(HuggingFaceRepoSpec):
+  """Direct HTTPS CDN specification backed by a Hugging Face repository."""
+
+
+@dataclasses.dataclass(frozen=True, kw_only=True)
+class ModelArtifactSpec:
+  """Catalog specification for a released GNM prediction checkpoint.
+
+  Attributes:
+    task: Prediction task family (`LANDMARKS` or `GMR`).
+    version: Target GNM major version (e.g. `GNMMajorVersion.V4`).
+    minor_version: Non-negative model minor version within `version` (e.g. `0`
+      for `v4_0`), versioned independently of `GNMShapeVersion`.
+    variant: Target GNM shape variant (e.g. `GNMShapeVariant.HEAD`).
+    preset_name: Canonical string identifier of the architecture preset.
+    model_format: Exported runtime format (`SAVED_MODEL` or `TFLITE`).
+    default_signature: Default serving signature bound by `from_remote`.
+    remote_spec: Source-specific remote location specification.
+  """
+
+  task: PredictionTask
+  version: gnm_specs.GNMMajorVersion
+  minor_version: int
+  variant: gnm_shape_specs.GNMShapeVariant
+  preset_name: str
+  model_format: ModelFormat
+  default_signature: str
+  remote_spec: RemoteSpec
+
+  def __post_init__(self) -> None:
+    if isinstance(self.minor_version, bool) or self.minor_version < 0:
+      raise ValueError(
+          'minor_version must be a non-negative integer, got'
+          f' {self.minor_version!r}.'
+      )
 
   @property
-  def remote_dir(self) -> str:
-    """Directory inside the Hugging Face repository holding the TFLite files."""
-    return f'{self.release_dir}/tflite/gmr_head'
-
-  @property
-  def cache_dirname(self) -> str:
-    """Directory name used below the GNM cache root."""
-    return f'gmr-v{self.release_dir.split("_", maxsplit=1)[0][1:]}'
+  def cache_subdir(self) -> str:
+    """Returns the relative local cache subdirectory for this model spec."""
+    return (
+        f'v{self.version}_{self.minor_version}/{self.task.value}/'
+        f'{self.variant.value}/{self.preset_name}'
+    )
 
 
-_GMR_SPECS = {
+@dataclasses.dataclass(frozen=True, kw_only=True)
+class _CatalogEntry:
+  """Internal registry entry holding all remote specs for one model."""
+
+  task: PredictionTask
+  version: gnm_specs.GNMMajorVersion
+  minor_version: int
+  variant: gnm_shape_specs.GNMShapeVariant
+  preset_name: str
+  model_format: ModelFormat
+  default_signature: str
+  kaggle: KaggleSpec
+  huggingface: HuggingFaceSpec
+
+  def to_spec(
+      self,
+      source: gnm_shape_specs.GNMRemoteSource = (
+          gnm_shape_specs.GNMRemoteSource.HTTP
+      ),
+  ) -> ModelArtifactSpec:
+    """Builds a `ModelArtifactSpec` for the requested OSS `source`."""
+    match source:
+      case gnm_shape_specs.GNMRemoteSource.HTTP:
+        remote_spec: RemoteSpec = HuggingFaceHttpSpec(
+            repo_id=self.huggingface.repo_id,
+            subdir=self.huggingface.subdir,
+            files=self.huggingface.files,
+            sha256_by_file=self.huggingface.sha256_by_file,
+        )
+      case gnm_shape_specs.GNMRemoteSource.HUGGING_FACE:
+        remote_spec = self.huggingface
+      case gnm_shape_specs.GNMRemoteSource.KAGGLE:
+        remote_spec = self.kaggle
+      case _:
+        raise ValueError(f'Unsupported remote source: {source}')
+
+    return ModelArtifactSpec(
+        task=self.task,
+        version=self.version,
+        minor_version=self.minor_version,
+        variant=self.variant,
+        preset_name=self.preset_name,
+        model_format=self.model_format,
+        default_signature=self.default_signature,
+        remote_spec=remote_spec,
+    )
+
+
+def get_landmark_model_spec(
+    version: gnm_specs.GNMMajorVersion,
+    variant: gnm_shape_specs.GNMShapeVariant,
+    preset: LandmarkModelPreset = LandmarkModelPreset.VIT_LARGE,
+    source: gnm_shape_specs.GNMRemoteSource = (
+        gnm_shape_specs.GNMRemoteSource.HTTP
+    ),
+) -> ModelArtifactSpec:
+  """Returns catalog spec for landmark `(version, variant, preset, source)`.
+
+  Args:
+    version: Target `GNMMajorVersion`.
+    variant: Target `GNMShapeVariant`.
+    preset: Landmark architecture preset to resolve.
+    source: Remote artifact source (`HTTP`, `HUGGING_FACE`, or `KAGGLE`).
+
+  Returns:
+    Registered `ModelArtifactSpec` for the requested preset and source.
+
+  Raises:
+    ValueError: If `(version, variant, preset)` is not in the catalog or
+      `source` is unsupported.
+  """
+  key = (version, variant, preset)
+  if key not in _LANDMARK_SPECS:
+    raise ValueError(
+        f'No landmark model found for version={version}, variant={variant},'
+        f' preset={preset}'
+    )
+  return _LANDMARK_SPECS[key].to_spec(source)
+
+
+def get_gmr_model_spec(
+    version: gnm_specs.GNMMajorVersion,
+    variant: gnm_shape_specs.GNMShapeVariant,
+    preset: GMRModelPreset = GMRModelPreset.VIT_LARGE,
+    source: gnm_shape_specs.GNMRemoteSource = (
+        gnm_shape_specs.GNMRemoteSource.HTTP
+    ),
+) -> ModelArtifactSpec:
+  """Returns catalog spec for GMR `(version, variant, preset, source)`.
+
+  Args:
+    version: Target `GNMMajorVersion`.
+    variant: Target `GNMShapeVariant`.
+    preset: GMR architecture preset to resolve.
+    source: Remote artifact source (`HTTP`, `HUGGING_FACE`, or `KAGGLE`).
+
+  Returns:
+    Registered `ModelArtifactSpec` for the requested preset and source.
+
+  Raises:
+    ValueError: If `(version, variant, preset)` is not in the catalog or
+      `source` is unsupported.
+  """
+  key = (version, variant, preset)
+  if key not in _GMR_SPECS:
+    raise ValueError(
+        f'No GMR model found for version={version}, variant={variant},'
+        f' preset={preset}'
+    )
+  return _GMR_SPECS[key].to_spec(source)
+
+
+def list_landmark_model_specs(
+    *,
+    version: gnm_specs.GNMMajorVersion | None = None,
+    variant: gnm_shape_specs.GNMShapeVariant | None = None,
+    source: gnm_shape_specs.GNMRemoteSource = (
+        gnm_shape_specs.GNMRemoteSource.HTTP
+    ),
+) -> tuple[ModelArtifactSpec, ...]:
+  """Lists registered landmark model specs filtered by `version` / `variant`."""
+  specs = []
+  for entry in _LANDMARK_SPECS.values():
+    matches_version = version is None or entry.version == version
+    matches_variant = variant is None or entry.variant == variant
+    if matches_version and matches_variant:
+      specs.append(entry.to_spec(source))
+  return tuple(specs)
+
+
+def list_gmr_model_specs(
+    *,
+    version: gnm_specs.GNMMajorVersion | None = None,
+    variant: gnm_shape_specs.GNMShapeVariant | None = None,
+    source: gnm_shape_specs.GNMRemoteSource = (
+        gnm_shape_specs.GNMRemoteSource.HTTP
+    ),
+) -> tuple[ModelArtifactSpec, ...]:
+  """Lists registered GMR model specs filtered by `version` / `variant`."""
+  specs = []
+  for entry in _GMR_SPECS.values():
+    matches_version = version is None or entry.version == version
+    matches_variant = variant is None or entry.variant == variant
+    if matches_version and matches_variant:
+      specs.append(entry.to_spec(source))
+  return tuple(specs)
+
+
+_LANDMARK_SPECS: Mapping[
+    tuple[
+        gnm_specs.GNMMajorVersion,
+        gnm_shape_specs.GNMShapeVariant,
+        LandmarkModelPreset,
+    ],
+    _CatalogEntry,
+] = {
+    (
+        gnm_specs.GNMMajorVersion.V4,
+        gnm_shape_specs.GNMShapeVariant.HEAD,
+        LandmarkModelPreset.VIT_LARGE,
+    ): _CatalogEntry(
+        task=PredictionTask.LANDMARKS,
+        version=gnm_specs.GNMMajorVersion.V4,
+        minor_version=0,
+        variant=gnm_shape_specs.GNMShapeVariant.HEAD,
+        preset_name=LandmarkModelPreset.VIT_LARGE.value,
+        model_format=ModelFormat.TFLITE,
+        default_signature='serving_default',
+        kaggle=KaggleSpec(
+            handle='google/glr-v4/tfLite/glr_head_large_v4_0',
+            files=('metadata.json', 'model.tflite'),
+        ),
+        huggingface=HuggingFaceSpec(
+            repo_id='google/glr-v4',
+            subdir='v4_0/tflite/glr_head_large',
+            files=('metadata.json', 'model.tflite'),
+        ),
+    ),
+    (
+        gnm_specs.GNMMajorVersion.V4,
+        gnm_shape_specs.GNMShapeVariant.HEAD,
+        LandmarkModelPreset.EDGE_XXS,
+    ): _CatalogEntry(
+        task=PredictionTask.LANDMARKS,
+        version=gnm_specs.GNMMajorVersion.V4,
+        minor_version=0,
+        variant=gnm_shape_specs.GNMShapeVariant.HEAD,
+        preset_name=LandmarkModelPreset.EDGE_XXS.value,
+        model_format=ModelFormat.TFLITE,
+        default_signature='serving_default',
+        kaggle=KaggleSpec(
+            handle='google/glr-v4/tfLite/glr_head_small_v4_0',
+            files=('metadata.json', 'model.tflite'),
+        ),
+        huggingface=HuggingFaceSpec(
+            repo_id='google/glr-v4',
+            subdir='v4_0/tflite/glr_head_small',
+            files=('metadata.json', 'model.tflite'),
+        ),
+    ),
+}
+
+_GMR_SPECS: Mapping[
+    tuple[
+        gnm_specs.GNMMajorVersion,
+        gnm_shape_specs.GNMShapeVariant,
+        GMRModelPreset,
+    ],
+    _CatalogEntry,
+] = {
     (
         gnm_specs.GNMMajorVersion.V4,
         gnm_shape_specs.GNMShapeVariant.HEAD,
         GMRModelPreset.VIT_LARGE,
-    ): GMRModelSpec(
+    ): _CatalogEntry(
+        task=PredictionTask.GMR,
         version=gnm_specs.GNMMajorVersion.V4,
+        minor_version=0,
         variant=gnm_shape_specs.GNMShapeVariant.HEAD,
-        preset=GMRModelPreset.VIT_LARGE,
-        repo_id='google/gmr-v4',
-        release_dir='v4_0',
+        preset_name=GMRModelPreset.VIT_LARGE.value,
+        model_format=ModelFormat.TFLITE,
+        default_signature='inference',
+        kaggle=KaggleSpec(
+            handle='google/gmr-v4/tfLite/gmr_head_v4_0',
+            files=('metadata.json', 'model.tflite'),
+        ),
+        huggingface=HuggingFaceSpec(
+            repo_id='google/gmr-v4',
+            subdir='v4_0/tflite/gmr_head',
+            files=('metadata.json', 'model.tflite'),
+        ),
     ),
 }
-
-
-def get_gmr_model_spec(
-    version: gnm_specs.GNMMajorVersion | str,
-    variant: gnm_shape_specs.GNMShapeVariant | str,
-    preset: GMRModelPreset | str = GMRModelPreset.VIT_LARGE,
-) -> GMRModelSpec:
-  """Returns the published GMR release matching the requested configuration."""
-  version = gnm_specs.GNMMajorVersion(version)
-  variant = gnm_shape_specs.GNMShapeVariant(variant)
-  preset = GMRModelPreset(preset)
-  try:
-    return _GMR_SPECS[(version, variant, preset)]
-  except KeyError as exc:
-    raise ValueError(
-        f'Unsupported GMR model configuration: version={version}, '
-        f'variant={variant}, preset={preset}. Published releases: '
-        f'{list(_GMR_SPECS)}.'
-    ) from exc

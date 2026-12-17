@@ -12,4 +12,4 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Catalog metadata for GNM v4 perception models."""
+"""GNM Predict models metadata, catalogs, and model cards."""
