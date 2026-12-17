@@ -20,8 +20,20 @@ head.
 The ecosystem is released under the Apache 2.0 permissive license suitable for
 both non-commercial and commercial applications.
 
+> **AudioRig fork.** This checkout is the `binatheis/GNM` fork, synced with
+> upstream `google/GNM` on 2026-12-17. It additionally ships the NumPy-only
+> `gnm-shape` wheel with bundled **GNM v4.0 and v3.0 HEAD** weights for offline
+> use and a lightweight **GMR v4** image-to-parameters wrapper. See
+> [docs/python-binding.md](docs/python-binding.md) for the Python binding
+> guide, v4 migration notes, GMR examples, and documented limits.
+
 ## News
 
+  - [2026-12]: [GNM v4.0](https://huggingface.co/google/gnm-v4) and
+    [GMR v4.0](https://huggingface.co/google/gmr-v4) released on Hugging Face.
+    The companion [GLR v4](https://huggingface.co/google/glr-v4) and
+    [GNM OpenXR Expression Mapper v4](https://huggingface.co/google/gnm-expression-mapper-v4)
+    are also available.
   - [2026-07-28]: Official [technical report](https://arxiv.org/abs/2607.23687) for the GNM Head released! 🚀🚀🚀
 
 ## GNM Ecosystem Packages

@@ -67,9 +67,10 @@ def get_packaged_model_path(
 ) -> epath.Path:
   """Returns the path of a model file shipped inside the wheel.
 
-  Fork of google/GNM: the AudioRig wheel bundles `data/**/*.npz` so that
-  `from_local()` keeps working offline, even though upstream removed the model
-  files from the package in favor of `from_remote()` downloads.
+  Fork of google/GNM: the AudioRig wheel bundles `data/**/*.npz` (v4.0 and
+  legacy v3.0 HEAD weights) so that `from_local()` keeps working offline, even
+  though upstream removed the model files from the package in favor of
+  `from_remote()` downloads.
 
   Args:
     version: GNM major version.

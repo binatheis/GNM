@@ -55,8 +55,11 @@ mitsuba = [
     "drjit",
     "mitsuba",
 ]
+gmr = [
+    "ai-edge-litert",
+]
 all = [
-    "google-gnm[jax,pytorch,mitsuba]",
+    "google-gnm[jax,pytorch,mitsuba,gmr]",
 ]
 dev = [
     "huggingface-hub",

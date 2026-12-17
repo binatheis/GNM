@@ -90,23 +90,21 @@ class GNMBaseTest(absltest.TestCase):
     self.assertEqual(new_gnm.version, _TEST_FULL_VERSION)
     self.assertEqual(new_gnm.variant, _TEST_VARIANT)
 
-  def test_from_local_deprecated_redirects_to_from_remote(self) -> None:
+  def test_from_local_uses_packaged_model(self) -> None:
+    """The AudioRig fork keeps `from_local` as an offline bundled loader."""
+    bundled_model = gnm_data_loader.get_packaged_model_path(
+        _TEST_MAJOR_VERSION, _TEST_VARIANT
+    )
     with mock.patch.object(
         PlaceholderGNM,
-        'from_remote',
+        'from_custom_file',
         return_value=self.gnm,
-    ) as mock_from_remote:
-      with self.assertWarns(DeprecationWarning):
-        new_gnm = PlaceholderGNM.from_local(
-            _TEST_MAJOR_VERSION, _TEST_VARIANT
-        )
-      self.assertEqual(new_gnm, self.gnm)
-      mock_from_remote.assert_called_once_with(
-          version=_TEST_MAJOR_VERSION,
-          variant=_TEST_VARIANT,
-          source=gnm_specs.GNMRemoteSource.HTTP,
+    ) as mock_from_custom_file:
+      new_gnm = PlaceholderGNM.from_local(
+          _TEST_MAJOR_VERSION, _TEST_VARIANT
       )
-      self.assertTrue(hasattr(PlaceholderGNM.from_local, '__deprecated__'))
+      self.assertEqual(new_gnm, self.gnm)
+      mock_from_custom_file.assert_called_once_with(bundled_model)
 
   def test_from_remote_default_http(self):
     with mock.patch.object(

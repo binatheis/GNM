@@ -14,13 +14,15 @@
 
 # Builds a pure-Python "core" wheel of gnm-shape (NumPy backend only, without
 # the visualization/training frameworks required by the official pyproject).
+# The wheel bundles the GNM v4 and legacy v3 HEAD weights for offline use.
 #
-# The workflow overlays ci/wheel/pyproject.toml onto gnm/shape/pyproject.toml,
-# builds the wheel, installs it into a clean environment and runs a smoke test
-# that loads the bundled v3 head model and evaluates the template mesh.
+# The workflow overlays ci/wheel/pyproject.toml onto the repository root
+# pyproject.toml (upstream moved it there), builds the wheel from the root,
+# installs it into a clean environment and runs a smoke test that loads both
+# bundled head models and evaluates the template mesh.
 #
 # The wheel is published both as a workflow artifact and attached to the
-# `gnm-wheel-v3.0.0` GitHub Release (replaced on every run), from where it can
+# `gnm-wheel-v4.0.0` GitHub Release (replaced on every run), from where it can
 # be downloaded and dropped into a Blender extension's wheels/ folder.
 #
 # Trigger: every push to main (so the published wheel follows the fork) or
@@ -49,34 +51,34 @@ jobs:
           python-version: "3.13"
 
       - name: Overlay trimmed pyproject.toml
-        run: cp ci/wheel/pyproject.toml gnm/shape/pyproject.toml
+        run: cp ci/wheel/pyproject.toml pyproject.toml
 
       - name: Build the wheel
         run: |
           python -m pip install --upgrade pip build
-          python -m build --wheel gnm/shape
+          python -m build --wheel .
 
       - name: Smoke test the built wheel
         run: |
           python -m venv /tmp/wheel-test-venv
           /tmp/wheel-test-venv/bin/pip install --upgrade pip
-          /tmp/wheel-test-venv/bin/pip install gnm/shape/dist/*.whl
+          /tmp/wheel-test-venv/bin/pip install dist/*.whl
           /tmp/wheel-test-venv/bin/python ci/wheel/smoke_test.py
 
       - name: Upload wheel artifact
         uses: actions/upload-artifact@v4
         with:
           name: gnm-shape-core-wheel
-          path: gnm/shape/dist/*.whl
+          path: dist/*.whl
           retention-days: 30
 
       - name: Publish wheel to Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create gnm-wheel-v3.0.0 \
+          gh release create gnm-wheel-v4.0.0 \
             --title "gnm-shape core wheel (NumPy-only)" \
-            --notes "Pure-Python wheel of gnm/shape built from $(git rev-parse --short HEAD). Deps: numpy, absl-py, etils[enp,epath]. Drop into a Blender extension's wheels/ folder." \
+            --notes "Pure-Python wheel of gnm-shape built from $(git rev-parse --short HEAD). Bundles GNM v4.0 and v3.0 HEAD weights for offline use. Drop into a Blender extension's wheels/ folder." \
             --prerelease \
-            gnm/shape/dist/*.whl \
-          || gh release upload gnm-wheel-v3.0.0 gnm/shape/dist/*.whl --clobber
+            dist/*.whl \
+          || gh release upload gnm-wheel-v4.0.0 dist/*.whl --clobber

@@ -44,10 +44,10 @@ class GNMBase(gnm_factory_mixins.GNMFactoryMethodsMixin, abc.ABC):
 
     Fork of google/GNM: upstream deprecated `from_local()` in favor of the
     `from_remote()` download helpers and removed the model files from the
-    package, but the AudioRig wheel ships `data/**/*.npz` so that Blender can
-    load the model fully offline. The bundled file is read through
-    `from_custom_file()`, so it goes through the same validation as any custom
-    model file.
+    package, but the AudioRig wheel ships `data/**/*.npz` (v4.0 and legacy v3.0
+    HEAD weights) so that Blender can load them fully offline. The bundled file
+    is read through `from_custom_file()`, so it goes through the same
+    validation as any custom model file.
 
     Args:
       version: GNM major version.
@@ -121,4 +121,3 @@ class GNMBase(gnm_factory_mixins.GNMFactoryMethodsMixin, abc.ABC):
   def body_part(self) -> gnm_specs.GNMBodyPart:
     """Returns the body part of the GNM model."""
     return gnm_specs.GNM_VARIANT_TO_BODY_PART_MAP[self.variant]
-

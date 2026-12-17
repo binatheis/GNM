@@ -12,22 +12,29 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Trimmed pyproject.toml used by .github/workflows/build-wheel.yml to build a
-# pure-Python "core" wheel of gnm-shape (NumPy backend only, no visualization
-# or training frameworks). It is overlaid onto gnm/shape/pyproject.toml at
-# build time by the workflow; the official file is left untouched.
+# Trimmed pyproject.toml used by .github/workflows/build-wheel.yml to build the
+# AudioRig pure-Python "core" wheel of gnm-shape (NumPy backend only, no
+# visualization or training frameworks). Upstream moved the official
+# pyproject.toml to the repository root, so the workflow overlays this file
+# onto the root pyproject.toml at build time; the upstream file is untouched in
+# normal checkouts.
 #
-# Real runtime dependencies of the NumPy geometry path (gnm_numpy.py,
-# gnm_xnp.py, gnm_common.py, gnm_base.py, gnm_data_loader.py, gnm_landmarks.py,
-# gnm_udim.py, gnm_factory_mixins.py):
+# Real runtime dependencies of the NumPy geometry path after the v4 sync:
 #   - numpy
-#   - absl-py (absl.logging only)
+#   - absl-py (absl.logging)
 #   - etils (enp + epath)
 #   - immutabledict (gnm_udim.UDIM_TILES)
-#   - typing-extensions (gnm_base.from_local deprecation decorator)
+#   - jaxtyping + typeguard (array annotations in gnm_common / gnm_xnp)
+#   - typing-extensions
 # Everything else in the official dependency list (tensorflow, opencv-python,
 # trimesh, imageio, ipywidgets, notebook, scipy, ...) is only used by
-# visualization/, demos/ or tests and is intentionally excluded.
+# visualization/, demos/, prediction/ or tests and is intentionally excluded.
+#
+# The wheel bundles the GNM v4.0 HEAD weights (fetched from
+# https://huggingface.co/google/gnm-v4) plus the legacy v3.0 HEAD weights so
+# that `GNM.from_local()` stays fully offline inside Blender. The original
+# from_local() fork patch is what reads these packaged `.npz` files. Other
+# versions/variants remain available through `GNM.from_remote()`.
 
 [build-system]
 requires = ["setuptools>=61.0"]
@@ -35,8 +42,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gnm-shape"
-version = "3.0.0+audiorig.4"
-description = "GNM Shape Library (core NumPy wheel, no visualization/training frameworks)"
+version = "4.0.0+audiorig.1"
+description = "GNM Shape Library (AudioRig core NumPy wheel, v3 and v4 weights included)"
 readme = "README.md"
 requires-python = ">=3.12"
 license = {text = "Apache-2.0"}
@@ -44,21 +51,23 @@ dependencies = [
     "absl-py",
     "etils[enp,epath]",
     "immutabledict",
+    "jaxtyping",
     "numpy",
+    "typeguard==2.13.3",
     "typing-extensions",
 ]
 
-[tool.setuptools]
-packages = [
-    "gnm.shape",
-    "gnm.shape.data",
-    "gnm.shape.data.versions",
-    "gnm.shape.fitting_utils",
-    "gnm.shape.oss_data_loaders",
-    "gnm.shape.visualization",
-    "gnm.shape.visualization.integrators",
+[project.optional-dependencies]
+gmr = [
+    "ai-edge-litert",
 ]
-package-dir = {"gnm.shape" = "."}
+
+[tool.setuptools.packages.find]
+include = ["gnm*"]
+exclude = [
+    "gnm.shape.demos",
+    "gnm.shape.demos.*",
+]
 
 [tool.setuptools.package-data]
 "gnm.shape" = [
@@ -68,13 +77,11 @@ package-dir = {"gnm.shape" = "."}
     "data/**/*.md",
     "data/**/*.txt",
 ]
-# NOTE: the official package-data also ships "assets/**/*" (README artwork,
-# ~32 MB of teaser images never referenced by the code) and "data/**/*.h5"
-# (TensorFlow semantic-sampler decoders that gnm.shape.semantic_sampler needs).
-# Both are excluded here: the artwork is dead weight, and AudioRig replaces the
-# .h5 semantic sampler with ONNX decoders (src/utils/gnm_sampler.py).
+# NOTE: upstream package-data also ships "assets/**/*" (README artwork, tens of
+# MB of teaser images never referenced by the code). It is excluded here to
+# keep the wheel small enough to bundle inside a Blender extension.
 #
-# The fork keeps "data/**/*.npz" (upstream dropped it when it replaced
-# from_local() with from_remote() downloads) because this wheel is meant to be
-# fully offline inside Blender: from_local() is patched in gnm_base.py to load
-# the bundled model file through from_custom_file().
+# "data/**/*.npz" includes:
+#   - data/versions/v4_0/gnm_head.npz  (GNM v4.0 HEAD, 53.8 MB)
+#   - data/versions/v3_0/gnm_head.npz  (GNM v3.0 HEAD, legacy offline support)
+#   - data/semantic_sampler/*_decoder_model.npz (pure-NumPy semantic sampler)
