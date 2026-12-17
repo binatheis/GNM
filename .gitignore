@@ -6,3 +6,5 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+# Local prediction test outputs (private demo images / scratch artifacts).
+prediction_demo_results/
