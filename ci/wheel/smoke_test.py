@@ -23,9 +23,9 @@ Verifies, after installing the freshly built wheel, that:
   5. The pose helpers used by the AudioRig add-on (bind pose + pose
      correctives) run and match the template at rest.
   6. The UDIM accessors work with the bundled model files.
-  7. The official upstream prediction/conversion packages are present in the
-     wheel without being imported (and without pulling in heavy frameworks) by
-     the core geometry path.
+  7. The official upstream prediction/conversion packages and DeformationRig
+     module are present in the wheel without being imported (and without
+     pulling in heavy frameworks) by the core geometry path.
 
 Run with the wheel installed:  python ci/wheel/smoke_test.py
 """
@@ -163,6 +163,7 @@ def main() -> int:
       'gnm.prediction.predictors.gmr',
       'gnm.prediction.fitter.first_order_fitter',
       'gnm.shape.conversion.openxr.openxr_conversion',
+      'gnm.shape.gnm_deformation_rig',
   ):
     if importlib.util.find_spec(module_name) is None:
       raise AssertionError(f'expected wheel package is missing: {module_name}')

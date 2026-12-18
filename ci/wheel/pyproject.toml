@@ -40,16 +40,17 @@
 # versions/variants remain available through `GNM.from_remote()`.
 
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "gnm-shape"
-version = "4.0.0+audiorig.2"
+version = "4.0.0+audiorig.3"
 description = "GNM Shape + Prediction (AudioRig core NumPy wheel, v3/v4 weights included)"
 readme = "README.md"
 requires-python = ">=3.12"
-license = {text = "Apache-2.0"}
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 dependencies = [
     "absl-py",
     "etils[enp,epath]",

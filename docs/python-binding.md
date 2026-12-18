@@ -6,8 +6,8 @@ describes the pure-Python, NumPy-only `gnm-shape` wheel, the bundled model
 files, the new image-to-parameters path, and the practical possibilities and
 limits of the binding.
 
-> **Status (2026-12-17).** The fork is synced with `google/GNM` `main`
-> (`3a687b7`, including the `5713f60` prediction release), which added GNM
+> **Status (2026-12-18).** The fork is synced with `google/GNM` `main`
+> (`1acea7d`, including the `5713f60` prediction release), which added GNM
 > v4.0 support and the official `gnm.prediction` package
 > (`gnm.shape.conversion` was released at the same time). This fork
 > adds the v4.0 HEAD weights to its offline wheel and packages the official
@@ -28,8 +28,8 @@ from the trimmed [`ci/wheel/pyproject.toml`](../ci/wheel/pyproject.toml).
 | Item | Value |
 | :--- | :--- |
 | Distribution name | `gnm-shape` |
-| Version | `4.0.0+audiorig.2` |
-| Wheel filename | `gnm_shape-4.0.0+audiorig.2-py3-none-any.whl` |
+| Version | `4.0.0+audiorig.3` |
+| Wheel filename | `gnm_shape-4.0.0+audiorig.3-py3-none-any.whl` |
 | Import path | `gnm.shape` (kept for compatibility with upstream and AudioRig) |
 | Runtime dependencies | `numpy`, `absl-py`, `etils[enp,epath]`, `immutabledict`, `jaxtyping`, `typeguard==2.13.3`, `typing-extensions` |
 | Python | 3.12 or newer |
@@ -79,7 +79,7 @@ For a Blender extension, copy the wheel into the extension's `wheels/`
 directory and add it to `blender_manifest.toml`. For standalone Python:
 
 ```bash
-python -m pip install "gnm_shape-4.0.0+audiorig.2-py3-none-any.whl"
+python -m pip install "gnm_shape-4.0.0+audiorig.3-py3-none-any.whl"
 ```
 
 To enable the official prediction runtime at the same time, use one of the
@@ -87,10 +87,10 @@ extras declared by the wheel:
 
 ```bash
 # GMR/GLR predictors only (no JAX fitter)
-python -m pip install "gnm_shape-4.0.0+audiorig.2-py3-none-any.whl[gmr]"
+python -m pip install "gnm_shape-4.0.0+audiorig.3-py3-none-any.whl[gmr]"
 
 # Full gnm.prediction runtime (JAX fitter included)
-python -m pip install "gnm_shape-4.0.0+audiorig.2-py3-none-any.whl[predict]"
+python -m pip install "gnm_shape-4.0.0+audiorig.3-py3-none-any.whl[predict]"
 ```
 
 ### Building it from this checkout
@@ -105,7 +105,7 @@ python -m pip install build
 cp ci/wheel/pyproject.toml pyproject.toml   # temporary overlay
 python -m build --wheel .
 git restore pyproject.toml                  # restore upstream metadata
-python -m pip install dist/gnm_shape-4.0.0+audiorig.2-py3-none-any.whl
+python -m pip install dist/gnm_shape-4.0.0+audiorig.3-py3-none-any.whl
 python ci/wheel/smoke_test.py
 ```
 
@@ -425,16 +425,16 @@ The core wheel does not pull in LiteRT/OpenCV/JAX. Choose the extra you need:
 
 ```bash
 # GMR/GLR inference only (LiteRT, OpenCV, SciPy)
-python -m pip install "gnm_shape-4.0.0+audiorig.2-py3-none-any.whl[gmr]"
+python -m pip install "gnm_shape-4.0.0+audiorig.3-py3-none-any.whl[gmr]"
 
 # Complete official prediction suite, including the JAX fitter
-python -m pip install "gnm_shape-4.0.0+audiorig.2-py3-none-any.whl[predict]"
+python -m pip install "gnm_shape-4.0.0+audiorig.3-py3-none-any.whl[predict]"
 
 # Optional rendering for the upstream examples
-python -m pip install "gnm_shape-4.0.0+audiorig.2-py3-none-any.whl[predict-all]"
+python -m pip install "gnm_shape-4.0.0+audiorig.3-py3-none-any.whl[predict-all]"
 
 # OpenXR expression mapping (upstream currently imports TensorFlow there)
-python -m pip install "gnm_shape-4.0.0+audiorig.2-py3-none-any.whl[openxr]"
+python -m pip install "gnm_shape-4.0.0+audiorig.3-py3-none-any.whl[openxr]"
 ```
 
 From the repository root the same environment can be installed with the
@@ -674,6 +674,12 @@ face crop (252x252 RGB)
 * **New v4 artifacts.** The v4.0 HEAD `.npz` is committed under
   `gnm/shape/data/versions/v4_0/` and shipped via package data. The legacy
   v3.0 file is unchanged.
+* **Deformation rig helpers (2026-12-18 sync).** Upstream `1acea7d` adds the
+  standalone `gnm.shape.gnm_deformation_rig` module (`DeformationRig`,
+  `twist_angles`, `deformation_joint_transforms_world`) and additional
+  `gnm_common` conversion/array helpers. The NumPy path imports it without new
+  mandatory dependencies; the DeformationRig is not yet attached to the GNM
+  class in this sync and can be used directly by rigging code.
 * **Official prediction release.** Upstream commit `5713f60` added
   `gnm.prediction` and `gnm.shape.conversion` together with GLR/GMR predictors,
   the JAX fitter, the OpenXR mapper, prediction CI workflows, and catalog /
